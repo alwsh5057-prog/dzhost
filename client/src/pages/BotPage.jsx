@@ -46,7 +46,7 @@ export default function BotPage() {
       {[['المعالج', `${(stats?.cpuPercent ?? 0).toFixed(1)}%`], ['الذاكرة', `${mb(stats?.memUsed || 0)} / ${mb(stats?.memLimit || 0)} MB`], ['مدة التشغيل', running ? fmtUp(stats?.uptimeSeconds || 0) : '—']].map(([k, v]) => (
         <div key={k} className="glass p-3"><div className="text-xs text-slate-400">{k}</div><div className="font-bold code text-sm sm:text-base" dir="ltr">{v}</div></div>))}
     </div>
-    <div className="flex gap-2 flex-wrap"><T k="console">الكونسول</T><T k="ai">✨ AI</T><T k="files">الملفات</T><T k="settings">الإعدادات</T></div>
+    <div className="flex gap-2 flex-wrap"><T k="console">الكونسول</T><T k="ai">AI</T><T k="files">الملفات</T><T k="settings">الإعدادات</T></div>
     {tab === 'console' && <Console botId={id} status={bot.status} />}
     {tab === 'ai' && <AiPanel botId={id} runtime={bot.runtime} file={bot.entryFile} />}
     {tab === 'files' && <Files botId={id} />}
