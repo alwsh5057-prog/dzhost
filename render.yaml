@@ -1,0 +1,31 @@
+# Render Blueprint: free web service (UI + API) + free Postgres. Demo mode: bot runner disabled (no Docker on Render).
+databases:
+  - name: dzhost-db
+    plan: free
+    databaseName: dzhost
+    user: dzhost
+services:
+  - type: web
+    name: dzhost
+    runtime: node
+    plan: free
+    buildCommand: cd client && npm ci && npm run build && cd ../server && npm ci --omit=dev
+    startCommand: cd server && node src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: RUNNER
+        value: disabled
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATA_DIR
+        value: /tmp/dzdata
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dzhost-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MASTER_KEY
+        sync: false
