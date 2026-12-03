@@ -11,6 +11,7 @@ import path from 'node:path';
 import { encrypt, decrypt } from './crypto.js';
 import { inviteUrl } from './discord.js';
 import * as F from './files.js';
+import * as AI from './ai.js';
 
 const id = () => crypto.randomUUID();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -213,6 +214,13 @@ export function createApp({ cfg, pool, runner, discord }) {
     const stop = runner.logStream(b.id, (line) => res.write(`data: ${JSON.stringify(line)}\n\n`), () => { res.write('event: end\ndata: {}\n\n'); res.end(); });
     const ka = setInterval(() => res.write(': ka\n\n'), 20000);
     req.on('close', () => { clearInterval(ka); stop(); });
+  }));
+
+  // ---- AI: generate bot code from an Arabic description. Returns text only; saving goes through the normal file endpoint.
+  app.post('/api/bots/:id/ai', auth, wrap(async (req, res) => {
+    const b = await getBot(req);
+    const { code, provider } = await AI.generate({ userId: req.user.id, runtime: b.runtime, prompt: req.body?.prompt });
+    res.json({ code, provider, file: b.entry_file });
   }));
 
   // ---- files ----

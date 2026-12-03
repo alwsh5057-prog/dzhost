@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import StatusBadge, { Avatar } from '../components/StatusBadge.jsx';
 import Console from '../components/Console.jsx';
 import Files from '../components/Files.jsx';
+import AiPanel from '../components/AiPanel.jsx';
 
 const fmtUp = (s) => { const d = Math.floor(s / 86400), p = (n) => String(n).padStart(2, '0'); return `${d ? d + 'd ' : ''}${p(Math.floor(s % 86400 / 3600))}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}`; };
 const mb = (n) => (n / 1048576).toFixed(0);
@@ -45,8 +46,9 @@ export default function BotPage() {
       {[['المعالج', `${(stats?.cpuPercent ?? 0).toFixed(1)}%`], ['الذاكرة', `${mb(stats?.memUsed || 0)} / ${mb(stats?.memLimit || 0)} MB`], ['مدة التشغيل', running ? fmtUp(stats?.uptimeSeconds || 0) : '—']].map(([k, v]) => (
         <div key={k} className="glass p-3"><div className="text-xs text-slate-400">{k}</div><div className="font-bold code text-sm sm:text-base" dir="ltr">{v}</div></div>))}
     </div>
-    <div className="flex gap-2 flex-wrap"><T k="console">الكونسول</T><T k="files">الملفات</T><T k="settings">الإعدادات</T></div>
+    <div className="flex gap-2 flex-wrap"><T k="console">الكونسول</T><T k="ai">✨ AI</T><T k="files">الملفات</T><T k="settings">الإعدادات</T></div>
     {tab === 'console' && <Console botId={id} status={bot.status} />}
+    {tab === 'ai' && <AiPanel botId={id} runtime={bot.runtime} file={bot.entryFile} />}
     {tab === 'files' && <Files botId={id} />}
     {tab === 'settings' && (<div className="space-y-4">
       <form onSubmit={saveProfile} className="glass p-5 space-y-3"><h3 className="font-bold">الاسم والصورة على ديسكورد</h3>
