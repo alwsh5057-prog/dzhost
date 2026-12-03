@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dzhost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: dzhost
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U dzhost"], interval: 5s, retries: 10 }
+
+  server:
+    build: { context: ., dockerfile: server/Dockerfile }
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://dzhost:${POSTGRES_PASSWORD}@db:5432/dzhost
+      DATA_DIR: /data
+      HOST_DATA_DIR: ${HOST_DATA_DIR:-/var/lib/dzhost}   # same dir on the host, as seen by the Docker daemon
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}   # set false only when testing over plain HTTP
+    volumes:
+      - ${HOST_DATA_DIR:-/var/lib/dzhost}:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  web:
+    build: { context: ., dockerfile: client/Dockerfile }
+    restart: unless-stopped
+    depends_on: [server]
+    environment: { DOMAIN: "${DOMAIN:-:80}" }
+    ports: ["80:80", "443:443"]
+    volumes: [caddy_data:/data]
+
+  # Build-only services: produce the bot runner images the platform launches.
+  runner-node:   { build: ./runner/node,   image: dzhost/runner-node:latest,   profiles: [build] }
+  runner-python: { build: ./runner/python, image: dzhost/runner-python:latest, profiles: [build] }
+
+volumes: { pgdata: {}, caddy_data: {} }

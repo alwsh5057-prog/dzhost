@@ -1,0 +1,14 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+body { @apply bg-ink text-slate-100 font-sans min-h-screen; background-image:
+  radial-gradient(60rem 40rem at 90% -10%, rgba(124,58,237,.35), transparent 60%),
+  radial-gradient(50rem 40rem at -10% 110%, rgba(37,99,235,.30), transparent 60%); background-attachment: fixed; }
+@layer components {
+  .glass { @apply bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl shadow-[0_8px_40px_rgba(88,28,235,.15)]; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition disabled:opacity-50 active:scale-95; }
+  .btn-primary { @apply btn bg-gradient-to-l from-violet-600 to-blue-600 hover:from-violet-500 hover:to-blue-500 text-white shadow-lg shadow-violet-900/40; }
+  .btn-ghost { @apply btn bg-white/5 border border-white/10 hover:bg-white/10; }
+  .btn-danger { @apply btn bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500/25; }
+  .input { @apply w-full rounded-xl bg-black/40 border border-white/10 px-4 py-2.5 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/30 placeholder:text-slate-500; }
+  .label { @apply block mb-1.5 text-sm text-slate-300; }
+}
+.code { direction: ltr; text-align: left; font-family: ui-monospace, Menlo, Consolas, monospace; }

@@ -1,0 +1,18 @@
+# DOMAIN=bots.example.com gives automatic HTTPS. DOMAIN=:80 serves plain HTTP (testing only).
+{$DOMAIN::80} {
+	encode gzip
+	handle /api/* {
+		# flush_interval -1 keeps the live console (SSE) streaming
+		reverse_proxy server:4000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+	request_body {
+		max_size 25MB
+	}
+}
