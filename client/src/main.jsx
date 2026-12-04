@@ -7,6 +7,7 @@ import Auth from './pages/Auth.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import AddBot from './pages/AddBot.jsx';
 import BotPage from './pages/BotPage.jsx';
+import Admin from './pages/Admin.jsx';
 
 const Ctx = createContext(null);
 export const useUser = () => useContext(Ctx);
@@ -19,6 +20,7 @@ function Shell({ children }) {
       <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
         <Link to="/" className="text-xl font-extrabold bg-gradient-to-l from-violet-400 to-blue-400 bg-clip-text text-transparent">DZ HOST</Link>
         <div className="flex items-center gap-3 text-sm">
+          {user.isAdmin && <Link to="/admin" className="btn-ghost !py-1.5 !text-violet-300">الأدمن</Link>}
           <span className="hidden sm:block text-slate-400 code">{user.email}</span>
           <button className="btn-ghost !py-1.5" onClick={async () => { await api('POST', '/auth/logout'); setUser(null); nav('/login'); }}>خروج</button>
         </div>
@@ -42,6 +44,7 @@ function App() {
         <Route path="/" element={guard(<Dashboard />)} />
         <Route path="/new" element={guard(<AddBot />)} />
         <Route path="/bots/:id" element={guard(<BotPage />)} />
+        <Route path="/admin" element={guard(<Admin />)} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Ctx.Provider>

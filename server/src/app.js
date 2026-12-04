@@ -26,6 +26,9 @@ const pub = (b, st) => ({
   createdAt: b.created_at,
 });
 
+const ADMIN_EMAIL = () => String(process.env.ADMIN_EMAIL || 'alwsh5057@gmail.com').trim().toLowerCase();
+export const isAdminEmail = (email) => String(email || '').toLowerCase() === ADMIN_EMAIL();
+
 export function createApp({ cfg, pool, runner, discord }) {
   const app = express();
   app.set('trust proxy', 1);
@@ -41,6 +44,10 @@ export function createApp({ cfg, pool, runner, discord }) {
   const hostCodeDir = (b) => path.join(cfg.hostDataDir, 'users', b.user_id, 'bots', b.id, 'code');
   const chown = (p) => { try { fs.chownSync(p, cfg.bot.uid, cfg.bot.uid); } catch { /* not root: fine */ } };
   const chownTree = (p) => { try { for (const d of fs.readdirSync(p, { withFileTypes: true })) { const q = path.join(p, d.name); chown(q); if (d.isDirectory()) chownTree(q); } chown(p); } catch { /* ignore */ } };
+
+  const log = (kind, user, extra = {}) => pool.query(
+    'INSERT INTO activity (id,kind,user_id,email,bot_name,detail) VALUES ($1,$2,$3,$4,$5,$6)',
+    [id(), kind, user.id, user.email, extra.bot || null, extra.detail || null]).catch((e) => console.error('activity log', e.message));
 
   // ---- auth ----
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -76,17 +83,18 @@ export function createApp({ cfg, pool, runner, discord }) {
       throw e;
     }
     setCookie(res, uid);
-    res.status(201).json({ user: { id: uid, email: email.toLowerCase() } });
+    await log('signup', { id: uid, email: email.toLowerCase() });
+    res.status(201).json({ user: { id: uid, email: email.toLowerCase(), isAdmin: isAdminEmail(email) } });
   }));
   app.post('/api/auth/login', authLimiter, wrap(async (req, res) => {
     const { email, password } = req.body || {};
     const u = (await pool.query('SELECT * FROM users WHERE email=$1', [String(email || '').toLowerCase()])).rows[0];
     if (!u || !(await bcrypt.compare(String(password || ''), u.password_hash))) return res.status(401).json({ error: 'بيانات الدخول غير صحيحة' });
     setCookie(res, u.id);
-    res.json({ user: { id: u.id, email: u.email } });
+    res.json({ user: { id: u.id, email: u.email, isAdmin: isAdminEmail(u.email) } });
   }));
   app.post('/api/auth/logout', (req, res) => { res.clearCookie('dz_session'); res.json({ ok: true }); });
-  app.get('/api/auth/me', auth, (req, res) => res.json({ user: req.user }));
+  app.get('/api/auth/me', auth, (req, res) => res.json({ user: { ...req.user, isAdmin: isAdminEmail(req.user.email) } }));
 
   // ---- bots ----
   const getBot = async (req) => {
@@ -143,6 +151,7 @@ export function createApp({ cfg, pool, runner, discord }) {
       await pool.query(`INSERT INTO bots (id,user_id,name,runtime,entry_file,token_enc,discord_app_id,discord_username,has_avatar)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [bid, req.user.id, b.name, runtime, entryFile, encrypt(tok.trim(), cfg.masterKey, bid), app_?.id || me.id, username, !!avatar]);
       const row = (await pool.query('SELECT * FROM bots WHERE id=$1', [bid])).rows[0];
+      await log('bot_added', req.user, { bot: b.name, detail: runtime });
       res.status(201).json({ bot: pub(row, { status: 'stopped' }), warning });
     } catch (e) { fs.rmSync(botRoot(b), { recursive: true, force: true }); throw e; }
   }));
@@ -164,6 +173,7 @@ export function createApp({ cfg, pool, runner, discord }) {
     const b = await getBot(req);
     await runner.remove(b.id);
     await pool.query('DELETE FROM bots WHERE id=$1', [b.id]);
+    await log('bot_deleted', req.user, { bot: b.name });
     fs.rmSync(botRoot(b), { recursive: true, force: true });
     res.json({ ok: true });
   }));
@@ -220,8 +230,34 @@ export function createApp({ cfg, pool, runner, discord }) {
   app.post('/api/bots/:id/ai', auth, wrap(async (req, res) => {
     const b = await getBot(req);
     const { code, provider } = await AI.generate({ userId: req.user.id, runtime: b.runtime, prompt: req.body?.prompt });
+    await log('ai_generate', req.user, { bot: b.name, detail: provider });
     res.json({ code, provider, file: b.entry_file });
   }));
+
+  // ---- admin: only the admin email gets in; everyone else (even logged out) sees a plain 404 ----
+  const admin = wrap(async (req, res, next) => {
+    try {
+      const { sub } = jwt.verify(req.cookies.dz_session || '', cfg.jwtSecret);
+      const u = (await pool.query('SELECT id, email FROM users WHERE id=$1', [sub])).rows[0];
+      if (u && isAdminEmail(u.email)) { req.user = u; return next(); }
+    } catch { /* fall through */ }
+    res.status(404).json({ error: 'غير موجود' });
+  });
+  // Explicit column lists: token_enc and anything secret is never selected.
+  app.get('/api/admin/overview', admin, wrap(async (req, res) => {
+    const users = (await pool.query(`SELECT u.id, u.email, u.created_at, count(b.id)::int AS bots
+      FROM users u LEFT JOIN bots b ON b.user_id = u.id GROUP BY u.id, u.email, u.created_at ORDER BY u.created_at DESC`)).rows;
+    const botRows = (await pool.query(`SELECT b.id, b.name, b.runtime, b.desired_state, b.created_at, u.email AS owner
+      FROM bots b JOIN users u ON u.id=b.user_id ORDER BY b.created_at DESC`)).rows;
+    const bots = await Promise.all(botRows.map(async (b) => ({ id: b.id, name: b.name, runtime: b.runtime, owner: b.owner, createdAt: b.created_at, status: (await runner.state(b.id))?.status || 'stopped' })));
+    const feed = (await pool.query('SELECT id, kind, email, bot_name, detail, created_at FROM activity ORDER BY created_at DESC LIMIT 100')).rows
+      .map((a) => ({ id: a.id, kind: a.kind, email: a.email, bot: a.bot_name, detail: a.detail, at: a.created_at }));
+    const since = Date.now() - 864e5;
+    const ai24 = feed.filter((a) => a.kind === 'ai_generate' && new Date(a.at).getTime() > since).length;
+    res.json({ stats: { users: users.length, bots: bots.length, ai24h: ai24 },
+      users: users.map((u) => ({ id: u.id, email: u.email, createdAt: u.created_at, bots: u.bots })), bots, feed });
+  }));
+  app.all('/api/admin/*', (req, res) => res.status(404).json({ error: 'غير موجود' }));
 
   // ---- files ----
   app.get('/api/bots/:id/files', auth, wrap(async (req, res) => { const b = await getBot(req); res.json({ files: F.listTree(codeDir(b), String(req.query.path || '')) }); }));
